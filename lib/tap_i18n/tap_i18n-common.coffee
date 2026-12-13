@@ -42,6 +42,7 @@ share.TAPi18nClass = ->
 
   if Meteor.isServer
     @server_translators = {}
+    @_pendingServerLanguages = Object.create(null)
 
     Meteor.startup =>
       # If tap-i18n is enabled for that project

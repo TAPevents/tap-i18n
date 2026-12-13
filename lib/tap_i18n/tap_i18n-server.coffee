@@ -1,28 +1,40 @@
 _.extend share.TAPi18nClass.prototype,
   server_translators: null
 
-  _registerServerTranslator: (lang_tag, package_name) ->
-    if @_enabled()
-      if not(lang_tag of @server_translators)
+  _registerServerTranslator: (lang_tag, package_name, file_keys) ->
+    if not @_enabled()
+      # If this language was already active, catch up on the next enable.
+      if lang_tag != @_fallback_language and lang_tag of @server_translators
+        @_pendingServerLanguages[lang_tag] = true
+    else
+      first = not (lang_tag of @server_translators)
+      if first
         @server_translators[lang_tag] = @_getSpecificLangTranslator(lang_tag)
-        # Packages can supply translations before the project is enabled and
-        # before it discovers this language. Load every pending namespace when
-        # the language first becomes active, regardless of source file order.
-        # The fallback language is already integrated, not in @translations.
-        if lang_tag != @_fallback_language
+
+      # English files are integrated directly. For other languages load all
+      # pending namespaces at first activation, independent of package order.
+      if lang_tag != @_fallback_language
+        if first or @_pendingServerLanguages[lang_tag]
+          # A failed activation must be retried on the next enablement.
+          @_pendingServerLanguages[lang_tag] = true
           for own namespace, translations of @translations[lang_tag]
             @_loadFileBundle(lang_tag, namespace, translations)
-      else if lang_tag != @_fallback_language
-        # Subsequent files update only the namespace they belong to.
-        @_loadFileBundle(lang_tag, package_name, @translations[lang_tag][package_name])
+          delete @_pendingServerLanguages[lang_tag]
+        else
+          # Old generated code passes only the language and namespace.
+          @_loadFileBundle(lang_tag, package_name, file_keys ? @translations[lang_tag][package_name])
 
     if not(@_fallback_language of @server_translators)
       @server_translators[@_fallback_language] = @_getSpecificLangTranslator(@_fallback_language)
 
   _registerAllServerTranslators: () ->
     for lang_tag in @_getProjectLanguages()
-      for package_name of @translations[lang_tag]
+      continue if (lang_tag of @server_translators) and not @_pendingServerLanguages[lang_tag]
+      for own package_name of @translations[lang_tag]
+        # A single activation integrates every namespace of the language.
         @_registerServerTranslator(lang_tag, package_name)
+        break
+    return
 
   _getPackageI18nextProxy: (package_name) ->
     # A proxy to TAPi18next.t where the namespace is preset to the package's

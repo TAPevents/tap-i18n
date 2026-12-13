@@ -105,6 +105,22 @@ describe('TAPi18n compiler - batch lifecycle', function () {
     }
   });
 
+  it('passes each server file separately and preserves the accumulated HTTP dictionary', function () {
+    const arch = 'os.osx.arm64';
+    const first = input('first.fr.i18n.json', null, arch, '{"a":"one","shared":"old"}');
+    const last = input('last.fr.i18n.yml', null, arch, 'shared: new');
+    compile([first, last]);
+    const {TAPi18n, context} = registrationRuntime();
+    const registrations = [];
+    TAPi18n._registerServerTranslator = (tag, ns, delta) => registrations.push([tag, ns, delta]);
+    for (const file of [first, last]) vm.runInContext(code(file), context);
+    expect(registrations).to.deep.equal([
+      ['fr', 'project', {a: 'one', shared: 'old'}],
+      ['fr', 'project', {shared: 'new'}]
+    ]);
+    expect(TAPi18n.translations.fr.project).to.deep.equal({a: 'one', shared: 'new'});
+  });
+
   it('discovers explicit project configuration even after a translation input', function () {
     const lang = input('i18n/en.i18n.json', null);
     const cfg = input('project-tap.i18n', null);

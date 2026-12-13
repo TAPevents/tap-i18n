@@ -1,5 +1,9 @@
 FUTURE
 
+* Merge only new server file entries for active languages. Avoid repeated
+  resource merges on project enablement while retaining pending namespaces,
+  runtime priority and compatibility with earlier generated files.
+
 2026.12.13, Version 2.3.3
 
 * Default a missing or null loadTranslations namespace to project. Preserve

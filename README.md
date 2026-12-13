@@ -457,6 +457,8 @@ over those defined in language files (i18n.json) of *namespace* (the project,
 or package name). An omitted or null namespace selects `project`. Subsequent file
 registrations and project initialization preserve these runtime values on both
 client and server. The server continues to serve the original file contents.
+After first activation, each new non-English file updates only its own entries
+in the translation engine. Later files still win on duplicate file keys.
 
 To enjoy [the benefits of tap:i18n](#key-features), you should use language
 files to internationalize your project whenever you can.

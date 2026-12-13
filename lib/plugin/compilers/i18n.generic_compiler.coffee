@@ -101,15 +101,17 @@ compilers.generic_compiler = (extension, helper) ->
                 TAPi18n.translations["#{language}"][namespace] = {};
               }
 
-              _.extend(TAPi18n.translations["#{language}"][namespace], #{JSON.stringify translations});
+              var file_translations = #{JSON.stringify translations};
+              _.extend(TAPi18n.translations["#{language}"][namespace], file_translations);
+              TAPi18n._registerServerTranslator("#{language}", namespace, file_translations);
 
               """
+          else
+            output +=
+              """
+              TAPi18n._registerServerTranslator("#{language}", namespace);
 
-          output += 
-            """
-            TAPi18n._registerServerTranslator("#{language}", namespace);
-
-            """
+              """
 
         # register i18n helper for templates, only once per web arch, only for packages
         if helpers.isPackage input_file
