@@ -178,6 +178,12 @@ if (Meteor.isClient) {
 
 Sets the client's translation language.
 
+Overlapping selections and explicit translations share each in-flight language
+file download, including shared base languages. Only the latest selection
+changes the current language. Each caller retains its own completion or failure
+notification. Failed downloads can be retried immediately. While a request
+remains pending, new calls join it and use the same transport timeout.
+
 Returns a jQuery deferred object that resolves if the language load
 succeed and fails otherwise.
 

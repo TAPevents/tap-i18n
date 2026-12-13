@@ -140,6 +140,114 @@ if (TapI18nTest.regularCatalog()) describe('TAPi18n - automatic case resolution'
     }
   });
 
+  describe('concurrent downloads', function () {
+    let loaded, getJSON, dictionaries, previous, requests;
+    const tags = ['cc', 'cc-CC'];
+    const urls = () => requests.map(req => req.url);
+    const path = tag => TAPi18n._getLanguageFilePath(tag);
+    beforeEach(async function () {
+      await asPromise(TAPi18n.setLanguage('en'));
+      loaded = TAPi18n._loaded_languages;
+      TAPi18n._loaded_languages = loaded.filter(tag => !tags.includes(tag));
+      dictionaries = [TAPi18n._languageSpecificTranslators,
+        TAPi18n._languageSpecificTranslatorsTrackers, TAPi18n._languageSpecificTranslatorsLoading,
+        TAPi18n._languageDownloads];
+      previous = dictionaries.map(dict => tags.map(tag => Object.getOwnPropertyDescriptor(dict, tag)));
+      dictionaries.forEach(dict => tags.forEach(tag => delete dict[tag]));
+      getJSON = $.getJSON;
+      requests = [];
+      $.getJSON = url => {
+        const request = $.Deferred();
+        requests.push({url, request});
+        return request.promise();
+      };
+    });
+    afterEach(function () {
+      $.getJSON = getJSON;
+      TAPi18n._loaded_languages = loaded;
+      dictionaries.forEach((dict, i) => tags.forEach((tag, j) => {
+        if (previous[i][j]) Object.defineProperty(dict, tag, previous[i][j]);
+        else delete dict[tag];
+      }));
+    });
+
+    it('shares the base and dialect across selection and explicit readers, latest selection wins', async function () {
+      const first = asPromise(TAPi18n.setLanguage('CC-cc'));
+      const values = [];
+      const computation = Tracker.autorun(() => values.push(TAPi18n.__('message', {lng: 'cc-CC'})));
+      try {
+        const second = asPromise(TAPi18n.setLanguage('cc'));
+        expect(urls()).to.deep.equal([path('cc')]);
+        requests[0].request.resolve({project: {message: 'cc message', base_only: 'cc base'}});
+        await second;
+        expect(TAPi18n.getLanguage()).to.equal('cc');
+        expect(urls()).to.deep.equal(tags.map(path));
+        requests[1].request.resolve({project: {message: 'cc-CC message'}});
+        await first;
+        Tracker.flush();
+        expect(TAPi18n.getLanguage()).to.equal('cc');
+        expect(values).to.deep.equal(['English message', 'cc-CC message']);
+        tags.forEach(tag => expect(TAPi18n._loaded_languages.filter(l => l === tag)).to.have.length(1));
+      } finally {
+        computation.stop();
+      }
+    });
+
+    it('allows an immediate dialect retry after its initially cold base has loaded', function () {
+      let retry;
+      // Attach before the first file arrives. This exercises the synchronous
+      // failure path even with jQuery versions that defer .then handlers.
+      TAPi18n._loadLanguage('cc-CC').fail(() => { retry = TAPi18n._loadLanguage('cc-CC'); });
+      requests[0].request.resolve({project: {message: 'cc message', base_only: 'cc base'}});
+      requests[1].request.reject({}, 'timeout');
+      expect(urls()).to.deep.equal(tags.map(path).concat(path('cc-CC')));
+      requests[2].request.resolve({project: {message: 'cc-CC message'}});
+      expect(retry.state()).to.equal('resolved');
+    });
+
+    it('settles other callers even when a synchronous listener throws', function () {
+      const failure = new Error('test listener');
+      TAPi18n._loadLanguage('cc').done(() => { throw failure; });
+      const reader = TAPi18n._prepareLanguageSpecificTranslator('cc');
+      expect(() => requests[0].request.resolve({project: {message: 'cc message', base_only: 'cc base'}}))
+        .to.throw(failure);
+      expect(reader.state()).to.equal('resolved');
+      expect(TAPi18n.__('message', {}, 'cc')).to.equal('cc message');
+      expect(TAPi18n._languageSpecificTranslatorsLoading).not.to.have.property('cc');
+    });
+
+    it('releases the pending entry if creating the request throws', function () {
+      const request = $.getJSON;
+      $.getJSON = () => { throw new Error('request setup'); };
+      expect(() => TAPi18n._loadLanguage('cc')).to.throw('request setup');
+      $.getJSON = request;
+      expect(TAPi18n._languageDownloads).not.to.have.property('cc');
+      const retry = TAPi18n._loadLanguage('cc');
+      requests[0].request.resolve({project: {message: 'cc message', base_only: 'cc base'}});
+      expect(retry.state()).to.equal('resolved');
+    });
+
+    it('propagates a failed dependency to every caller and allows an immediate retry', async function () {
+      const explicit = TAPi18n._prepareLanguageSpecificTranslator('CC-cc');
+      const selection = asPromise(TAPi18n.setLanguage('cc-CC')).then(() => 'unexpected success', err => err.message);
+      expect(urls()).to.deep.equal([path('cc')]);
+      let retry, reason;
+      explicit.fail(message => {
+        reason = message;
+        retry = TAPi18n._prepareLanguageSpecificTranslator('cc-CC');
+      });
+      requests[0].request.reject({}, 'timeout');
+      expect(reason).to.include("dependency language 'cc'").and.to.include('timeout');
+      expect(urls()).to.deep.equal([path('cc'), path('cc')]);
+      requests[1].request.resolve({project: {message: 'cc message', base_only: 'cc base'}});
+      requests[2].request.resolve({project: {message: 'cc-CC message'}});
+      await asPromise(retry);
+      expect(await selection).to.equal(reason);
+      expect(TAPi18n.getLanguage()).to.equal('en');
+      expect(TAPi18n.__('message', {}, 'cc-CC')).to.equal('cc-CC message');
+    });
+  });
+
   it('retries a failed explicit translation and shares the pending retry across case variants', async function () {
     await asPromise(TAPi18n.setLanguage('cc'));
     await asPromise(TAPi18n.setLanguage('en'));

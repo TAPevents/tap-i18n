@@ -60,17 +60,45 @@ _.extend share.TAPi18nClass.prototype,
           dfd.resolve()
           return
 
-        jqXHR = $.getJSON(@_getLanguageFilePath(languageTag))
+        # Share just this canonical file. Each caller still resolves its own
+        # dependencies, selection cancellation and explicit translator.
+        waiters = @_languageDownloads[languageTag]
+        if waiters?
+          waiters.push dfd
+          return
+
+        waiters = @_languageDownloads[languageTag] = [dfd]
+        finish = (message) =>
+          # Even a dialect's first listener can retry synchronously when the
+          # base loaded asynchronously. Clear the entry before any callback.
+          delete @_languageDownloads[languageTag]
+          failure = null
+          for waiter in waiters
+            try
+              if message? then waiter.reject(message) else waiter.resolve()
+            catch error
+              # A synchronous callback must not strand the remaining callers.
+              failure ?= {error}
+          throw failure.error if failure?
+          return
+
+        try
+          jqXHR = $.getJSON(@_getLanguageFilePath(languageTag))
+        catch error
+          finish(error)
+          throw error
 
         jqXHR.done (data) =>
-          @_loadLangFileObject(languageTag, data)
-
-          @_loaded_languages.push languageTag
-
-          dfd.resolve()
+          try
+            @_loadLangFileObject(languageTag, data)
+            @_loaded_languages.push languageTag
+          catch error
+            finish(error)
+            throw error
+          finish()
 
         jqXHR.fail (xhr, error_code) =>
-          dfd.reject("Couldn't load language '#{languageTag}' JSON: #{error_code}")
+          finish("Couldn't load language '#{languageTag}' JSON: #{error_code}")
 
       directDependencyLanguageTag = if "-" in languageTag then languageTag.replace(/-.*/, "") else @fallback_language
 

@@ -39,6 +39,7 @@ share.TAPi18nClass = ->
     @_languageSpecificTranslators = {}
     @_languageSpecificTranslatorsTrackers = {}
     @_languageSpecificTranslatorsLoading = Object.create(null)
+    @_languageDownloads = Object.create(null)
 
   if Meteor.isServer
     @server_translators = {}
