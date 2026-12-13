@@ -109,7 +109,7 @@ describe('TAPi18n - catalog and registration', function () {
   }
 });
 
-describe('TAPi18n - project resources', function () {
+describe('TAPi18n - project resources and nested references', function () {
   it('uses the documented project namespace when omitted', function () {
     const previous = TAPi18n._loadTranslations_cache.en;
     TAPi18n._loadTranslations_cache.en = {};
@@ -125,5 +125,81 @@ describe('TAPi18n - project resources', function () {
       const store = TAPi18next.options.resStore.en;
       if (store && store.project) delete store.project.tap_default_ns_probe;
     }
+  });
+
+  const ns = 'tap-test-reuse';
+  const read = (key, options) => TAPi18next.t(ns + ':' + key, options);
+  beforeEach(function () {
+    TAPi18next.addResourceBundle('en', ns, {
+      item: 'English',
+      ref: '$t(tap-test-reuse:item)',
+      unqualified: '$t(tap_missing_unqualified_item)',
+      tap_missing_unqualified_item: 'should not be used',
+      pair: '$t(tap-test-reuse:item) / $t(tap-test-reuse:item, {"lng":"he"})',
+      loop: '$t(tap-test-reuse:loop)',
+      a: '$t(tap-test-reuse:b)',
+      b: '$t(tap-test-reuse:a)',
+      many: '$t(tap-test-reuse:many) $t(tap-test-reuse:many)',
+      unfinished: 'before $t(tap-test-reuse:item',
+      tail: '$t(tap-test-reuse:item) __tail__',
+      dollars: '$& / $$',
+      nested: '$t(tap-test-reuse:ref) $t(tap-test-reuse:dollars)',
+      greeting: 'Hello __name__',
+      books: 'One book',
+      books_plural: '__count__ books',
+      books_female: 'Her book',
+      sentence: '$t(tap-test-reuse:greeting) / $t(tap-test-reuse:books, {"count":2}) / $t(tap-test-reuse:books, {"context":"female"})',
+      fmt: '%s and %s'
+    });
+    TAPi18next.addResourceBundle('he', ns, {item: 'Hebrew'});
+  });
+  afterEach(function () {
+    for (const tag of ['en', 'he']) TAPi18next.removeResourceBundle(tag, ns);
+  });
+
+  it('resolves references at read time and preserves default namespace semantics', function () {
+    expect(read('ref', {lng: 'en'})).to.equal('English');
+    expect(read('ref', {lng: 'he'})).to.equal('Hebrew');
+    expect(read('unqualified')).to.equal('tap_missing_unqualified_item');
+    TAPi18next.addResourceBundle('en', ns, {item: 'Updated'});
+    expect(read('ref')).to.equal('Updated');
+  });
+
+  it('keeps inline options local to each reference', function () {
+    expect(read('pair', {lng: 'en'})).to.equal('English / Hebrew');
+  });
+
+  it('preserves nested, interpolated, plural and context lookups and literal replacement text', function () {
+    expect(read('nested')).to.equal('English $& / $$');
+    expect(read('sentence', {name: 'Ada'})).to.equal('Hello Ada / 2 books / Her book');
+  });
+
+  it('bounds cycles, branching references and unterminated tokens independently of subsequent calls', function () {
+    expect(read('loop')).to.equal('$t(tap-test-reuse:loop)');
+    expect(read('a')).to.match(/^\$t\(tap-test-reuse:[ab]\)$/);
+    expect(read('many').length).to.be.lessThan(30000);
+    expect(read('unfinished')).to.equal('before $t(tap-test-reuse:item');
+    expect(read('tail', {tail: 'and $t(missing $t('})).to.equal('English and $t(missing $t(');
+    expect(read('ref')).to.equal('English');
+  });
+
+  it('honors an explicitly configured expansion budget', function () {
+    const options = TAPi18next.options;
+    const previous = Object.getOwnPropertyDescriptor(options, 'maxRecursion');
+    try {
+      options.maxRecursion = 1;
+      expect(read('pair')).to.equal('$t(tap-test-reuse:item) / Hebrew');
+    } finally {
+      if (previous) Object.defineProperty(options, 'maxRecursion', previous);
+      else delete options.maxRecursion;
+    }
+  });
+
+  it('allows repeated formatting with the same argument array', function () {
+    const args = ['Ada', 'Bob'];
+    const options = {sprintf: args};
+    expect(read('fmt', options)).to.equal('Ada and Bob');
+    expect(read('fmt', options)).to.equal('Ada and Bob');
+    expect(args).to.deep.equal(['Ada', 'Bob']);
   });
 });

@@ -1,6 +1,6 @@
 import {expect} from 'chai';
 import {Meteor} from 'meteor/meteor';
-import {TAPi18n} from 'meteor/tap:i18n';
+import {TAPi18n, TAPi18next} from 'meteor/tap:i18n';
 
 // Opt-in measurements: correctness is asserted, elapsed time is never a gate.
 if ((Meteor.settings.public || {}).tapI18nBenchmark) describe('TAPi18n - catalog benchmark', function () {
@@ -47,6 +47,65 @@ if ((Meteor.settings.public || {}).tapI18nBenchmark) describe('TAPi18n - catalog
     } finally {
       TAPi18n.conf = previous.conf;
       TAPi18n.languages_names = previous.names;
+      TAPi18n.invalidateLanguagesCache();
+    }
+  });
+});
+
+if ((Meteor.settings.public || {}).tapI18nBenchmark) describe('TAPi18n - translation benchmark', function () {
+  this.timeout(30000);
+  it('measures ordinary and ready explicit lookups on the same catalog', function () {
+    const iterations = 10000;
+    const now = Meteor.isServer ? () => Number(process.hrtime.bigint()) / 1e6 : () => performance.now();
+    const previous = TAPi18n.conf.supported_languages;
+    const lookup = TAPi18n._getPackageI18nextProxy('tap-benchmark');
+    TAPi18next.addResourceBundle('en', 'tap-benchmark', {
+      hello: 'Hello __name__',
+      ref: '$t(tap-benchmark:hello)',
+      row: 'One row',
+      row_plural: '__count__ rows'
+    });
+    const read = () => TAPi18n.__('message');
+    const explicit = () => TAPi18n.__('message', {}, 'en');
+    const options = {lng: 'en'};
+    const explicitOption = () => TAPi18n.__('message', options);
+    const results = [];
+    let consumed = 0;
+    function sample(fn) {
+      const started = now();
+      for (let i = 0; i < iterations; i++) consumed += fn().length;
+      return (now() - started) * 1000 / iterations;
+    }
+    try {
+      for (const size of [5, 60]) {
+        TAPi18n.conf.supported_languages = ['en'];
+        for (let i = 1; i < size; i++) TAPi18n.conf.supported_languages.push('x-' + i);
+        TAPi18n.invalidateLanguagesCache();
+        for (let i = 0; i < 500; i++) { read(); explicit(); }
+        expect(explicit()).to.equal('English message');
+        expect(explicitOption()).to.equal('English message');
+        const ordinaryUs = [], explicitUs = [], optionUs = [];
+        for (let i = 0; i < 5; i++) {
+          optionUs.push(sample(explicitOption));
+          if (i % 2) { ordinaryUs.push(sample(read)); explicitUs.push(sample(explicit)); }
+          else { explicitUs.push(sample(explicit)); ordinaryUs.push(sample(read)); }
+        }
+        const median = samples => samples.sort((a, b) => a - b)[2];
+        results.push({size, ordinaryUs: median(ordinaryUs), explicitUs: median(explicitUs), optionUs: median(optionUs)});
+      }
+      expect(consumed).to.be.greaterThan(0);
+      const measure = (fn, expected) => {
+        expect(fn()).to.equal(expected);
+        return Array.from({length: 5}, () => sample(fn)).sort((a, b) => a - b)[2];
+      };
+      const interpolationUs = measure(() => lookup('hello', {name: 'Ada'}), 'Hello Ada');
+      const referenceUs = measure(() => lookup('ref', {name: 'Ada'}), 'Hello Ada');
+      const pluralUs = measure(() => lookup('row', {count: 2}), '2 rows');
+      console.log(JSON.stringify({tapTranslation: Meteor.isServer ? 'server' : 'client',
+        results, interpolationUs, referenceUs, pluralUs}));
+    } finally {
+      TAPi18next.removeResourceBundle('en', 'tap-benchmark');
+      TAPi18n.conf.supported_languages = previous;
       TAPi18n.invalidateLanguagesCache();
     }
   });

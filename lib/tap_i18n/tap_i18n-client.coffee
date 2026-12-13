@@ -159,27 +159,26 @@ _.extend share.TAPi18nClass.prototype,
     # A proxy to TAPi18next.t where the namespace is preset to the package's
 
     (key, options, lang_tag=null) =>
-      # Devs get confused and use lang option instead of lng option, make lang
-      # alias of lng
-      if options?.lang? and not options?.lng?
-        options.lng = options.lang
-
-      if options?.lng? and not lang_tag?
-        lang_tag = options.lng
-        # Remove options.lng so we won't pass it to the regular TAPi18next
-        # before the language specific translator is ready to keep behavior
-        # consistent.
-        #
-        # If lang is actually ready before the language specifc translator is
-        # ready, TAPi18next will translate to lang_tag if we won't remove
-        # options.lng.
-        delete options.lng
+      # Extract the requested language without consuming the caller's options.
+      # Until an explicit translator is ready the engine uses the current language.
+      if options?.lng? or options?.lang?
+        requested = options.lng ? options.lang
+        if not lang_tag?
+          lang_tag = requested
+          if options.lng?
+            options = _.omit(options, "lng")
+        else if not options.lng?
+          options = _.extend({}, options, {lng: requested})
 
       options = @_resolveLanguageOption(options)
       if lang_tag?
-        if not (lang_tag of @_languageSpecificTranslators) and lang_tag not in @_getProjectLanguages()
-          lang_tag = @getCanonicalLanguageTag(lang_tag) or lang_tag
-        @_prepareLanguageSpecificTranslator(lang_tag)
+        # A ready translator already has its dependency. Do not enumerate
+        # the catalog or allocate a resolved Deferred on every warm read.
+        unless lang_tag of @_languageSpecificTranslators
+          if lang_tag not in @_getProjectLanguages()
+            lang_tag = @getCanonicalLanguageTag(lang_tag) or lang_tag
+          unless lang_tag of @_languageSpecificTranslators
+            @_prepareLanguageSpecificTranslator(lang_tag)
 
         @_languageSpecificTranslatorsTrackers[lang_tag].depend()
 

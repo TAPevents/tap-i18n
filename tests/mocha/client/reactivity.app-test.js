@@ -163,3 +163,49 @@ describe('TAPi18n - client selection and loading', function () {
     }
   }
 });
+
+if (TapI18nTest.scenario === 'configured') describe('TAPi18n - configured empty language', function () {
+  it('keeps English resources intact without a second engine download', async function () {
+    await asPromise(TAPi18n.setLanguage('fr'));
+    await asPromise(TAPi18n.setLanguage('en'));
+    const ajax = TAPi18next.functions.ajax;
+    const requested = [];
+    TAPi18next.functions.ajax = request => {
+      requested.push(request.url);
+      request.error({status: 404}, 'error', 'Not Found');
+    };
+    try {
+      expect(TAPi18n.__('message', {}, 'fr')).to.equal('English message');
+      expect(TAPi18n.__('message')).to.equal('English message');
+      expect(requested).to.deep.equal([]);
+    } finally {
+      TAPi18next.functions.ajax = ajax;
+    }
+  });
+});
+
+if (TapI18nTest.regularCatalog()) describe('TAPi18n - ready explicit translator', function () {
+  it('reuses options on every translation without rescanning the language list', async function () {
+    await asPromise(TAPi18n.setLanguage('en'));
+    await asPromise(TAPi18n._prepareLanguageSpecificTranslator('cc'));
+    await asPromise(TAPi18n._prepareLanguageSpecificTranslator('cc-CC'));
+    const getLanguages = TAPi18n._getProjectLanguages;
+    let scans = 0;
+    TAPi18n._getProjectLanguages = function () { scans++; return getLanguages.call(this); };
+    try {
+      for (const mode of ['lang', 'lng']) {
+        const options = {[mode]: 'cc'};
+        expect(TAPi18n.__('message', options)).to.equal('cc message');
+        expect(TAPi18n.__('message', options)).to.equal('cc message');
+        expect(options).to.deep.equal({[mode]: 'cc'});
+        expect(TAPi18n.__('message', Object.freeze(options))).to.equal('cc message');
+      }
+      const alias = Object.freeze({lang: 'cc'});
+      expect(TAPi18n.__('message', alias, 'cc-CC')).to.equal('cc message');
+      expect(alias).to.deep.equal({lang: 'cc'});
+      expect(scans).to.equal(0);
+    } finally {
+      delete TAPi18n._getProjectLanguages;
+    }
+  });
+});

@@ -3,6 +3,12 @@ FUTURE
 * Default a missing or null loadTranslations namespace to project. Preserve
   runtime values across later server files and repeated project enablement.
   Keep the dictionaries served to clients file-only.
+* Leave language options and positional sprintf arrays reusable. Skip catalog
+  scans and Deferred allocation for ready explicit client translators.
+* Preserve fallback resources for empty languages by leaving downloads to
+  Meteor. Isolate inline reference options, insert referenced text literally
+  and bound cyclic and malformed references. Skip reference processing for
+  ordinary strings. Add regression tests and opt-in translation benchmarks.
 
 2026.10.21, Version 2.3.2
 

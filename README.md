@@ -415,6 +415,19 @@ language when no `lang_tag` argument is supplied. On the server, use `lang_tag`
 or `lng`; the `lang` alias is client-only. When both `lang_tag` and `lng` are
 supplied, the embedded engine's `lng` override retains precedence.
 
+You can reuse the same language options and positional sprintf array across
+calls. A configured language with an empty translation file still falls back
+to English. Meteor handles downloads, including those for explicit lookups.
+
+Translation references are resolved at read time. Use `$t(project:label)`
+or `$t(package-namespace:label)` to select a namespace. An unqualified
+`$t(label)` uses the engine's default namespace, unless overridden by the
+lookup options. JSON options inside a reference apply only to that reference.
+Unterminated references stay literal. To bound cycles and branching expansions,
+the engine leaves unresolved tokens literal at 64 levels of nesting or 1,024
+expansions per reference tree by default. An explicit engine `maxRecursion`
+value controls the expansion count.
+
 The function is a proxy to the i18next.t() method.
 Refer to the [documentation of i18next.t()](https://i18next.github.io/i18next/pages/doc_features.html)
 to learn about its possible options. (Make sure you refer to i18next v1.11 documentation and not v2)
@@ -1129,6 +1142,11 @@ for 4, 64, and 256 languages. It compares fresh mutable copies with warm cached
 reads outside a Tracker computation. Cache construction, invalidation, and
 dependent computations are excluded. Timings are diagnostic, not a pass/fail
 threshold; correctness assertions still run.
+
+The same run reports ordinary and warm explicit translations (third argument
+and `lng` option) for 5 and 60 languages, plus interpolation, references and
+plurals. Each timing is the median in microseconds per call over five samples
+of 10,000 calls. Compare the same runtime and machine.
 
 Each scenario has an isolated temporary app, local Mongo database, and browser
 context. The runner checks a block of three local ports before starting Meteor,
