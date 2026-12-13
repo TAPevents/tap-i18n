@@ -1,5 +1,9 @@
 FUTURE
 
+* Default a missing or null loadTranslations namespace to project. Preserve
+  runtime values across later server files and repeated project enablement.
+  Keep the dictionaries served to clients file-only.
+
 2026.10.21, Version 2.3.2
 
 * Reduce repeated browser translation metadata output with a private shared

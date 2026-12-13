@@ -11,10 +11,10 @@ _.extend share.TAPi18nClass.prototype,
         # The fallback language is already integrated, not in @translations.
         if lang_tag != @_fallback_language
           for own namespace, translations of @translations[lang_tag]
-            @addResourceBundle(lang_tag, namespace, translations)
+            @_loadFileBundle(lang_tag, namespace, translations)
       else if lang_tag != @_fallback_language
         # Subsequent files update only the namespace they belong to.
-        @addResourceBundle(lang_tag, package_name, @translations[lang_tag][package_name])
+        @_loadFileBundle(lang_tag, package_name, @translations[lang_tag][package_name])
 
     if not(@_fallback_language of @server_translators)
       @server_translators[@_fallback_language] = @_getSpecificLangTranslator(@_fallback_language)

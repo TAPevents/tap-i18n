@@ -441,7 +441,9 @@ the base language tag; regional rule overrides are not supported.
 Use *translations* in addition or instead of the translations defined in the
 i18n.json files. Translations defined by loadTranslations will have priority
 over those defined in language files (i18n.json) of *namespace* (the project,
-or package name).
+or package name). An omitted or null namespace selects `project`. Subsequent file
+registrations and project initialization preserve these runtime values on both
+client and server. The server continues to serve the original file contents.
 
 To enjoy [the benefits of tap:i18n](#key-features), you should use language
 files to internationalize your project whenever you can.

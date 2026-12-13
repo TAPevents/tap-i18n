@@ -205,16 +205,21 @@ _.extend share.TAPi18nClass.prototype,
     @_cdn = cb
     return
 
+  # Use the same precedence for client files, fallback files, and server
+  # registration. Keep the file-only HTTP dictionary free of runtime edits.
+  _loadFileBundle: (tag, namespace, keys) ->
+    runtime = @_loadTranslations_cache[tag]?[namespace]
+    if runtime?
+      keys = _.extend({}, keys, runtime)
+    @addResourceBundle(tag, namespace, keys)
+
   _loadLangFileObject: (language_tag, data) ->
     for package_name, package_keys of data
-      # Translations that are added by loadTranslations() have higher priority
-      package_keys = _.extend({}, package_keys, @_loadTranslations_cache[language_tag]?[package_name] or {})
-
-      @addResourceBundle(language_tag, package_name, package_keys)
+      @_loadFileBundle(language_tag, package_name, package_keys)
 
   _loadTranslations_cache: {}
   loadTranslations: (translations, namespace) ->
-    project_languages = @_getProjectLanguages()
+    namespace ?= @project_translations_domain
 
     for language_tag, translation_keys of translations
       if not @_loadTranslations_cache[language_tag]?

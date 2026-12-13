@@ -108,3 +108,22 @@ describe('TAPi18n - catalog and registration', function () {
     });
   }
 });
+
+describe('TAPi18n - project resources', function () {
+  it('uses the documented project namespace when omitted', function () {
+    const previous = TAPi18n._loadTranslations_cache.en;
+    TAPi18n._loadTranslations_cache.en = {};
+    try {
+      TAPi18n.loadTranslations({en: {tap_default_ns_probe: 'runtime'}});
+      TAPi18n._loadLangFileObject('en', {project: {tap_default_ns_probe: 'file'}});
+      expect(TAPi18next.t('project:tap_default_ns_probe')).to.equal('runtime');
+      TAPi18n.loadTranslations({en: {tap_default_ns_probe: 'updated'}}, null);
+      expect(TAPi18next.t('project:tap_default_ns_probe')).to.equal('updated');
+    } finally {
+      if (previous) TAPi18n._loadTranslations_cache.en = previous;
+      else delete TAPi18n._loadTranslations_cache.en;
+      const store = TAPi18next.options.resStore.en;
+      if (store && store.project) delete store.project.tap_default_ns_probe;
+    }
+  });
+});
