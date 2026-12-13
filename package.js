@@ -1,7 +1,7 @@
 Package.describe({
   name: 'tap:i18n',
   summary: 'A comprehensive internationalization solution for Meteor',
-  version: '2.3.3',
+  version: '2.3.4',
   git: 'https://github.com/TAPevents/tap-i18n'
 });
 
