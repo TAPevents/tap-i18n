@@ -1,5 +1,7 @@
 FUTURE
 
+2026.12.15, Version 2.4.0
+
 * Add named, reversible translation overrides and same-language aliases
   on clients and servers. Restore the latest underlying resources on clear
   and notify reactive translation readers when effective labels change.
