@@ -41,6 +41,7 @@ Package.onUse(function (api) {
   api.addFiles('lib/tap_i18n/tap_i18n-common.coffee', server);
   api.addFiles('lib/tap_i18n/tap_i18n-common.coffee', client, {bare: true});
 
+  api.addFiles('lib/tap_i18n/tap_i18n-overrides.coffee', both);
   api.addFiles('lib/tap_i18n/tap_i18n-server.coffee', server);
   // Share the compiler's private default names with browser registration.
   api.addFiles('lib/plugin/etc/language_names.js', client);
@@ -62,6 +63,7 @@ Package.onTest(function (api) {
   api.use(['tap:i18n', 'ecmascript', 'meteortesting:mocha@=3.2.0', 'tracker'], both);
   api.use(['jquery', 'templating', 'blaze'], client);
   api.addFiles('tests/mocha/both/api.app-test.js', both);
+  api.addFiles('tests/mocha/both/overrides.app-test.js', both);
   api.addFiles('tests/mocha/both/fixed-translator.app-test.js', both);
   api.addFiles('tests/mocha/both/plural-rules.app-test.js', both);
   api.addFiles('tests/mocha/both/catalog-cache.app-test.js', both);

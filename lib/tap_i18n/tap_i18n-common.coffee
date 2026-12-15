@@ -10,6 +10,8 @@ share.TAPi18nClass = ->
   @_fallback_language = @fallback_language
 
   @_language_changed_tracker = new Tracker.Dependency
+  @_overrideDomains = Object.create(null)
+  @_overrideLanguages = Object.create(null)
 
   @_languages_cache = null
   @_language_tag_cache = null
@@ -82,9 +84,6 @@ _.extend share.TAPi18nClass.prototype,
 
   _getPackageDomain: (package_name) ->
     package_name.replace(/:/g, "-")
-
-  addResourceBundle: (lang_tag, package_name, translations) ->
-    TAPi18next.addResourceBundle(lang_tag, @_getPackageDomain(package_name), translations)
 
   _getSpecificLangTranslator: (lang) ->
     current_lang = TAPi18next.lng()

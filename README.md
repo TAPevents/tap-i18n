@@ -25,6 +25,7 @@ packages.
 - [Quickstart](#quickstart)
 - [Documentation & Examples](#documentation--examples)
     - [TAPi18n API](#tapi18n-api)
+    - [Reversible translation overrides](#reversible-translation-overrides)
     - [The tap-i18n Helpers](#the-tap-i18n-helpers)
     - [Languages Tags and Translations Prioritization](#languages-tags-and-translations-prioritization)
     - [Structure of Languages Files](#structure-of-languages-files)
@@ -329,6 +330,7 @@ Case handling is deliberately applied at input boundaries:
 | Single/multi HTTP routes and runtime preload requests | Accept case variants within the supported tag syntax below; return registered keys in multi-language responses. The `all` response is unchanged. |
 | `_getLanguageFilePath`, `_getSpecificLangTranslator` | Receive resolved tags from normal lookup paths; preserve their existing low-level behavior. |
 | `addResourceBundle`, `loadTranslations`, `_loadLangFileObject`, server registration | Preserve registration keys and resource precedence, including package-only languages. |
+| Reversible overrides | Literal maps require exact filename casing. Aliases use each resource tag as registered. |
 | Compiler filenames | Accept the bounded tag syntax below; retain lowercase language and uppercase alphabetic region casing. |
 | Configuration identifiers and embedded `TAPi18next` | Preserve identifiers and engine behavior. |
 
@@ -526,6 +528,123 @@ TAPi18n.loadTranslations(
   package-tap.i18n has the "namespace" options set to the package you are
   translating. That way you can translate with languages files instead of
   *addTranslations* and share your translation package with others.
+
+### Reversible translation overrides
+
+Use `loadTranslations` to merge resources permanently for this runtime. Use a
+named group when an application needs to replace or undo a set of changes.
+All three methods run synchronously on the client and server, starting in 2.4.0.
+
+```javascript
+// Replace just the English label. Other languages keep their own labels.
+TAPi18n.setTranslationOverrides("storefront", {
+  en: {cart_title: "My basket"}
+});
+
+// Use the local express label wherever one exists, including later downloads.
+TAPi18n.setTranslationAliases("storefront", {
+  checkout_button: "express_checkout_button"
+});
+
+// A literal on the target updates every source that uses it in that language.
+TAPi18n.setTranslationOverrides("promotion", {
+  es: {express_checkout_button: "Compra rápida"}
+});
+TAPi18n.clearTranslationOverrides("promotion");
+TAPi18n.clearTranslationOverrides("storefront");
+```
+
+| Method | Effect within one group and namespace |
+| --- | --- |
+| `setTranslationOverrides(group, translations, namespace="project")` | Replace all literals with a map of exact language tags to flat key/string maps. Omitted keys and languages lose their overrides. |
+| `setTranslationAliases(group, aliases, namespace="project")` | Replace all aliases with a flat map of source keys to target keys. The mapping applies across languages in that namespace. |
+| `clearTranslationOverrides(group, namespace="project")` | Remove both the literals and the aliases together. |
+
+Each setter leaves the other kind intact. Pass `{}` to clear just one kind.
+The methods copy their inputs and return `true` when at least one effective
+resource changes in value or presence. A return value of `false` can still
+mean a rule was saved. An alias can wait for a future download, and a literal
+equal to the original can take precedence over a later file. Clearing a
+missing group returns `false`.
+
+#### Availability and precedence
+
+For each exact language, an alias from `checkout_button` to
+`express_checkout_button` follows these rules in order.
+
+| Resources in that language | Result for `checkout_button` |
+| --- | --- |
+| The target has its own string, including an empty string | Use the target's current template, including any literal override. |
+| The target has no string and the source exists | Keep the original local source. |
+| Neither is available | Leave the source absent and let the normal language fallback continue. |
+
+For example, if only `pt` has the express label and `pt-BR` has the original
+checkout label, `pt-BR` keeps its own label. If both are absent in `pt-BR`,
+normal lookup can use the alias in `pt`, then fall back to English.
+
+Files provide the base. `loadTranslations` takes precedence over files. An
+active literal or available alias wins over those resources. Clearing restores
+the latest underlying value, including changes received while covered, or
+removes the key if there was no value. Existing translators see changes
+immediately. The template is copied before rendering, so interpolation and
+native `$t(...)` references inside it keep their usual behavior.
+
+Map plural and context variants explicitly, for example `item_plural` to
+`product_plural`. The engine still tries variants across the fallback chain
+before the base key. An English plural can therefore win over a local singular.
+
+#### Validation and ownership
+
+* Use plain maps with own enumerable string keys. Group and namespace names
+  must be nonblank strings. An omitted or null namespace selects `project`.
+  Use the package's translation namespace for package keys. This defaults
+  to the package name and can be configured in `package-tap.i18n`.
+  As with resource registration, `shop:checkout` and `shop-checkout` resolve
+  to the same domain.
+* Literal tags follow the filename grammar exactly, for example `en`, `pt-BR`
+  and `es-419`. Noncanonical registrations such as `PT-br` cannot be selected
+  by a literal. Aliases follow existing resource tags. Neither method adds a
+  language to the catalog, selects it or initiates a download.
+* Keys and alias targets must be nonblank strings without namespace or key
+  separators (normally `:` and `.`). Names inherited from `Object.prototype`
+  and `prototype` are reserved for keys, targets, groups and namespaces.
+  Literal values must be strings. Use trusted translation templates, since
+  the engine interprets references in them.
+* Replacing the root of a nested translation tree hides its children in that
+  language until the override is cleared. Prefer flat string keys. When adding
+  underlying resources, use own properties with defined values. Inherited
+  entries and `undefined` are ignored when tracking covered originals.
+* Only one group can claim a literal for a given language and key. Each alias
+  reserves its source across all languages, even before a target exists.
+  Sources cannot also be literals or alias targets. Self-references, chains
+  and cycles are rejected. Several sources can share a target.
+* Invalid or conflicting entries throw before any part of the change is applied.
+  To move a key between literal and alias source, release the old claim first.
+  Each call is atomic. A later failed call leaves earlier changes in place.
+
+#### Reactivity and scope
+
+Effective changes invalidate the existing client translation dependencies
+for the current language and all explicit translators, including fallback
+readers. Ordinary writes that change a reserved source also notify those
+readers, including updates to the original while its alias target is missing.
+Tracker coalesces synchronous invalidations. Unrelated translation computations
+may rerun. An unchanged override batch causes no invalidation.
+The methods do not subscribe their caller, change selection or rebuild the
+language catalog. Server lookups remain nonreactive.
+
+Send the whole group in one call. Each call rechecks the rules in the
+namespace, and installing aliases also checks loaded languages. Writes inspect
+the active rules for the affected domain and language, without enumerating
+the whole translation dictionary again. Reads use the
+existing engine with no per-key dependencies or additional alias lookup.
+
+State belongs to one browser context or one server process. On a server it
+is shared by requests, so avoid per-request overrides. The application owns
+defaults, persistence and distribution to each runtime. Apply initial settings
+before rendering if the first frame must reflect them. The HTTP dictionaries
+remain file-only. Direct resource edits or reinitialization through the
+low-level `TAPi18next` engine bypass override tracking.
 
 ### The tap-i18n Helpers
 
@@ -1094,7 +1213,7 @@ Scenarios:
 | --- | --- |
 | `disabled` | No project translations/configuration; disabled getters and language selection |
 | `package-api` | The same disabled baseline through `Package.onTest` and `meteor test-packages` |
-| `inferred` | Inferred language list, JSON/YAML merging, fallback and dialect loading, README plural example rendered in Blaze |
+| `inferred` | Inferred language list, JSON/YAML merging, fallback and dialect loading, README plural example rendered in Blaze, reversible overrides, alias reactivity, server dictionaries and resource enumeration counts |
 | `catalog-initialization` | Cached reads before enablement, inside enablement, and between generated language files |
 | `configured` | Explicit language filtering, duplicate tags, custom helper/HTTP route, language without a translation file |
 | `preloaded` | `preloaded_langs: ["*"]` through the real HTTP endpoint |
@@ -1155,6 +1274,13 @@ The same run reports ordinary and warm explicit translations (third argument
 and `lng` option) for 5 and 60 languages, plus interpolation, references and
 plurals. Each timing is the median in microseconds per call over five samples
 of 10,000 calls. Compare the same runtime and machine.
+
+The override benchmark times a literal set and clear of 20 labels with
+20 aliases already installed on dictionaries of 100 and 100,000 keys. It
+reports the median microseconds per pair from five samples of 100 pairs.
+It excludes alias installation, resource loading and reactive rendering.
+The ordinary inferred suite also counts dictionary enumerations during writes
+and checks that translation readers rerun once per effective batch.
 
 Each scenario has an isolated temporary app, local Mongo database, and browser
 context. The runner checks a block of three local ports before starting Meteor,

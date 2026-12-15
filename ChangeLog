@@ -1,5 +1,10 @@
 FUTURE
 
+* Add named, reversible translation overrides and same-language aliases
+  on clients and servers. Restore the latest underlying resources on clear
+  and notify reactive translation readers when effective labels change.
+  Keep the existing compiler, file formats and translation read path.
+
 2026.12.13, Version 2.3.4
 
 * Merge only new server file entries for active languages. Avoid repeated

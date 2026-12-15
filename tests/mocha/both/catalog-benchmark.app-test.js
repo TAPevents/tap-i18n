@@ -110,3 +110,40 @@ if ((Meteor.settings.public || {}).tapI18nBenchmark) describe('TAPi18n - transla
     }
   });
 });
+
+if ((Meteor.settings.public || {}).tapI18nBenchmark) describe('TAPi18n - override benchmark', function () {
+  it('measures changes to twenty labels on small and large dictionaries', function () {
+    const ns = 'checkout-benchmark';
+    const now = Meteor.isServer ? () => Number(process.hrtime.bigint()) / 1e6 : () => performance.now();
+    const translate = TAPi18n._getPackageI18nextProxy(ns);
+    const results = [];
+    try {
+      for (const size of [100, 100000]) {
+        const data = {}, edits = {}, aliases = {};
+        for (let i = 0; i < size; i++) data['item' + i] = 'Product ' + i;
+        for (let i = 0; i < 20; i++) {
+          edits['item' + i] = 'Offer ' + i;
+          aliases['label' + i] = 'item' + i;
+        }
+        TAPi18n.addResourceBundle('en', ns, data);
+        TAPi18n.setTranslationAliases('labels', aliases, ns);
+        const samples = [];
+        for (let i = 0; i < 5; i++) {
+          const start = now();
+          for (let j = 0; j < 100; j++) {
+            TAPi18n.setTranslationOverrides('offers', {en: edits}, ns);
+            TAPi18n.clearTranslationOverrides('offers', ns);
+          }
+          samples.push((now() - start) * 1000 / 100);
+        }
+        expect(translate('label19', {}, 'en')).to.equal('Product 19');
+        results.push({size, setAndClearMicroseconds: samples.sort((a, b) => a - b)[2]});
+      }
+      console.log(JSON.stringify({tapI18nOverrides: Meteor.isServer ? 'server' : 'client', results}));
+    } finally {
+      TAPi18n.clearTranslationOverrides('offers', ns);
+      TAPi18n.clearTranslationOverrides('labels', ns);
+      TAPi18next.removeResourceBundle('en', ns);
+    }
+  });
+});
